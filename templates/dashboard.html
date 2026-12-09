@@ -1,0 +1,699 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>GLACE - Dashboard</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.plot.ly/plotly-latest.min.js"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+</head>
+{% include 'ajuda_glace.html' %}
+
+<body class="bg-gray-50 font-sans antialiased text-gray-800">
+
+    <header
+        class="bg-[#0D0D11] text-white p-3 md:p-4 mx-2 md:mx-4 mt-2 md:mt-4 rounded-xl flex items-center justify-between shadow-md">
+
+        <!-- Lado Esquerdo (Logo) -->
+        <div class="flex items-center space-x-2 md:space-x-3 ml-2 shrink-0">
+            <img src="{{ url_for('static', filename='img/logo_glace.svg') }}" alt="GLACE Logo"
+                class="w-8 h-8 md:w-10 md:h-10">
+            <h1 class="text-xl md:text-2xl font-bold tracking-widest text-[#E052A0]">GLACE</h1>
+        </div>
+
+        <!-- Centro (Menu) com a margem de compensação de 27px -->
+        <nav class="hidden md:flex ml-[180px] space-x-1 border border-gray-800 rounded-full p-1 bg-[#121217]">
+            <a href="/dashboard"
+                class="px-5 py-2 rounded-full transition text-sm font-medium {% if active == 'dashboard' %}border border-[#E052A0] text-white{% else %}text-gray-400 hover:text-white{% endif %}">Dashboard</a>
+            <a href="/pedidos"
+                class="px-5 py-2 rounded-full transition text-sm font-medium {% if active == 'pedidos' %}border border-[#E052A0] text-white{% else %}text-gray-400 hover:text-white{% endif %}">Pedidos</a>
+            <a href="/"
+                class="px-5 py-2 rounded-full transition text-sm font-medium {% if active == 'ingredientes' %}border border-[#E052A0] text-white{% else %}text-gray-400 hover:text-white{% endif %}">Ingredientes</a>
+            <a href="/receitas"
+                class="px-5 py-2 rounded-full transition text-sm font-medium {% if active == 'receitas' %}border border-[#E052A0] text-white{% else %}text-gray-400 hover:text-white{% endif %}">Receitas</a>
+        </nav>
+
+        <!-- Lado Direito (Botões) -->
+        <div class="flex items-center space-x-2 mr-2 shrink-0">
+            
+            <button onclick="openFecharMesModal()"
+                class="bg-[#E052A0] hover:bg-[#c9418b] text-white font-semibold px-3 py-2 rounded-lg text-xs md:text-sm transition flex items-center space-x-1 md:space-x-2 shadow-lg shadow-[#E052A0]/20 cursor-pointer">
+                <i class="fas fa-calculator text-xs"></i>
+                <span class="hidden sm:inline">Custos Operacionais</span>
+                <span class="sm:hidden">Custos</span>
+            </button>
+
+            <button onclick="toggleMobileMenu()"
+                class="md:hidden border border-gray-700 p-2 rounded-lg text-gray-300 hover:text-white hover:border-[#E052A0] transition flex items-center justify-center shrink-0">
+                <i class="fas fa-bars text-sm"></i>
+            </button>
+
+            <button
+                class="hidden md:flex border border-gray-700 px-3 md:px-4 py-2 rounded-lg text-gray-300 hover:text-white items-center space-x-2 text-sm transition shrink-0">
+                <i class="fas fa-sign-out-alt"></i> <span>Sair</span>
+            </button>
+        </div>
+    </header>
+
+    <div id="mobileMenu"
+        class="hidden md:hidden mx-2 md:mx-4 mt-2 bg-[#121217] border border-gray-800 rounded-xl p-3 space-y-1 shadow-lg z-50">
+        <a href="/dashboard" class="block px-4 py-2.5 rounded-lg transition text-sm font-medium border border-[#E052A0] text-white bg-[#0D0D11]">Dashboard</a>
+        <a href="/pedidos" class="block px-4 py-2.5 rounded-lg transition text-sm font-medium text-gray-400 hover:text-white hover:bg-[#0D0D11]/50">Pedidos</a>
+        <a href="/" class="block px-4 py-2.5 rounded-lg transition text-sm font-medium text-gray-400 hover:text-white hover:bg-[#0D0D11]/50">Ingredientes</a>
+        <a href="/receitas" class="block px-4 py-2.5 rounded-lg transition text-sm font-medium text-gray-400 hover:text-white hover:bg-[#0D0D11]/50">Receitas</a>
+        <button class="w-full text-left flex items-center px-4 py-2.5 rounded-lg transition text-sm font-medium text-gray-400 hover:text-white hover:bg-[#0D0D11]/50 mt-2 border-t border-gray-800 pt-3">
+            <i class="fas fa-sign-out-alt mr-2"></i> Sair
+        </button>
+    </div>
+
+    <main class="p-4 md:p-8 max-w-7xl mx-auto space-y-6 mb-8">
+
+        <!-- PAINEL DE ALERTAS -->
+        <div class="bg-[#EBF5FF] border border-[#BFDBFE] rounded-2xl p-5 shadow-sm">
+            <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center mb-4">
+                <div class="flex items-center space-x-3">
+                    <div class="w-8 h-8 rounded-lg bg-blue-100 text-blue-600 flex items-center justify-center font-bold">
+                        <i class="fas fa-exclamation"></i>
+                    </div>
+                    <div>
+                        <h3 class="font-bold text-gray-900 text-base">Alertas & Tarefas Pendentes</h3>
+                        <p class="text-xs text-blue-700">{{ qtd_alertas }} tarefas aguardando ação</p>
+                    </div>
+                </div>
+                {% if qtd_alertas > 3 %}
+                <button onclick="openModalAlertas()" class="text-xs font-bold text-blue-600 hover:underline mt-2 sm:mt-0 cursor-pointer">
+                    Ver todos <i class="fas fa-chevron-right text-[10px]"></i>
+                </button>
+                {% endif %}
+            </div>
+            
+            <div class="bg-white rounded-xl border border-blue-100 divide-y divide-gray-100 text-sm">
+                {% if qtd_alertas == 0 %}
+                <div class="p-4 text-center text-gray-500 text-xs font-medium">
+                    Tudo tranquilo por aqui! Nenhuma tarefa urgente no momento.
+                </div>
+                {% else %}
+                    {% for alerta in alertas[:3] %}
+                    <div class="p-3.5 flex items-center justify-between hover:bg-gray-50 transition">
+                        <div class="flex items-center space-x-3">
+                            <input type="checkbox" onclick="concluirTarefa(this)" class="peer rounded border-gray-300 text-blue-600 focus:ring-blue-500 w-4 h-4 cursor-pointer">
+                            <span class="text-gray-700 peer-checked:line-through peer-checked:text-gray-400">
+                                {{ alerta.texto }}
+                            </span>
+                        </div>
+                        {% if alerta.urgente %}
+                        <span class="bg-red-50 text-red-600 text-[10px] font-bold px-2 py-1 rounded-md">URGENTE</span>
+                        {% endif %}
+                    </div>
+                    {% endfor %}
+                {% endif %}
+            </div>
+        </div>
+
+        <!-- 4 KPI CARDS ATUALIZADOS -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            
+            <div class="bg-white p-5 rounded-2xl border border-gray-100 shadow-sm relative overflow-hidden">
+                <div class="flex justify-between items-start">
+                    <div class="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center"><i class="fas fa-dollar-sign"></i></div>
+                </div>
+                <p class="text-xs font-bold text-gray-400 uppercase tracking-wider mt-4">Lucro Bruto</p>
+                <h3 class="text-3xl font-extrabold text-gray-900 mt-1">R$ {{ "%.2f"|format(lucro_bruto)|replace('.', ',') }}</h3>
+                <p class="text-xs text-gray-500 font-medium mt-2">Pedidos Entregues</p>
+            </div>
+
+            <div class="bg-white p-5 rounded-2xl border border-gray-100 shadow-sm relative overflow-hidden">
+                <div class="flex justify-between items-start">
+                    <div class="w-10 h-10 rounded-xl bg-amber-50 text-amber-500 flex items-center justify-center"><i class="fas fa-clock"></i></div>
+                </div>
+                <p class="text-xs font-bold text-gray-400 uppercase tracking-wider mt-4">Pedidos Pendentes</p>
+                <h3 class="text-3xl font-extrabold text-gray-900 mt-1">{{ pedidos_pendentes }}</h3>
+                <p class="text-xs text-gray-500 font-medium mt-2">Aguardando produção</p>
+            </div>
+
+            <div class="bg-white p-5 rounded-2xl border border-gray-100 shadow-sm relative overflow-hidden">
+                <div class="flex justify-between items-start">
+                    <div class="w-10 h-10 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center"><i class="fas fa-chart-line"></i></div>
+                </div>
+                <p class="text-xs font-bold text-gray-400 uppercase tracking-wider mt-4">Margem Média</p>
+                <h3 class="text-3xl font-extrabold text-gray-900 mt-1">{{ "%.1f"|format(margem_lucro_media) }}%</h3>
+                <p class="text-xs text-gray-500 font-medium mt-2">Baseado nas vendas</p>
+            </div>
+
+            <div class="bg-white p-5 rounded-2xl border border-gray-100 shadow-sm relative overflow-hidden">
+                <div class="flex justify-between items-start">
+                    <div class="w-10 h-10 rounded-xl bg-pink-50 text-[#E052A0] flex items-center justify-center"><i class="fas fa-shopping-basket"></i></div>
+                    {% if gasto_estimado > 0 %}
+                    <span class="bg-amber-50 text-amber-600 text-[11px] font-bold px-2.5 py-1 rounded-full">Atenção</span>
+                    {% endif %}
+                </div>
+                <p class="text-xs font-bold text-gray-400 uppercase tracking-wider mt-4">Previsão de Compras</p>
+                <h3 class="text-3xl font-extrabold text-gray-900 mt-1">R$ {{ "%.2f"|format(gasto_estimado)|replace('.', ',') }}</h3>
+                <p class="text-xs text-pink-600 font-medium mt-2"><i class="fas fa-exclamation-circle"></i> Reposição de insumos</p>
+            </div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-6 mt-4">
+            
+            <!-- Gráfico de Linha de Desempenho -->
+            <div class="bg-white p-6 rounded-2xl border border-gray-100 shadow-sm lg:col-span-2">
+                <div class="flex justify-between items-center mb-4">
+                    <div>
+                        <h3 class="font-bold text-lg text-gray-900">Desempenho Financeiro</h3>
+                    </div>
+                </div>
+                <div id="graficoLinha" class="w-full h-80"></div>
+            </div>
+
+            <!-- Gráfico de Rosca de Receitas Mais Vendidas -->
+            <div class="bg-white p-6 rounded-2xl border border-gray-100 shadow-sm flex flex-col justify-between">
+                <div>
+                    <h3 class="font-bold text-lg text-gray-900">Receitas Mais Vendidas</h3> 
+                    <p class="text-xs text-gray-400">Itens que geram mais faturamento</p>
+                </div>
+                <div id="graficoDoughnut" class="w-full h-64 my-auto"></div>
+                <div id="doughnut-legend" class="grid grid-cols-2 gap-2 text-xs pt-2 border-t border-gray-100">
+                </div>
+            </div>
+        </div>
+
+        <div class="bg-white p-6 rounded-2xl border border-gray-100 shadow-sm">
+            <h3 class="font-bold text-lg text-gray-900">Margem de Lucro por Item do Cardápio</h3>
+            <p class="text-xs text-gray-400 mb-4">Cada barra = 100% do preço de venda · Vermelho = CMPM (Custo de Insumos) · Verde = margem de lucro bruta</p>
+            <div id="chart-margem" class="w-full"></div>
+            <p class="text-xs text-gray-500 mt-3 font-medium" id="legenda-margem"></p>
+        </div>
+
+    </main>
+
+<!-- NOTIFICAÇÃO TOAST -->
+<div id="toastNotification" class="fixed bottom-5 right-5 z-[60] transform translate-y-20 opacity-0 transition-all duration-300 pointer-events-none flex items-center space-x-3 bg-gray-900 text-white px-4 py-3 rounded-xl shadow-2xl border border-gray-800">
+    <div id="toastIcon" class="w-7 h-7 rounded-lg bg-emerald-500/20 text-emerald-400 flex items-center justify-center font-bold text-xs">
+        <i class="fas fa-check"></i>
+    </div>
+    <div>
+        <p id="toastTitle" class="text-xs font-bold text-white">Sucesso</p>
+        <p id="toastMessage" class="text-[11px] text-gray-300">Ação realizada com sucesso.</p>
+    </div>
+</div>
+
+<!-- MODAL TODOS OS ALERTAS -->
+<div id="modalAlertas" class="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center hidden p-4">
+    <div class="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl relative space-y-4 max-h-[80vh] flex flex-col">
+        <div class="flex justify-between items-center border-b border-gray-100 pb-3 shrink-0">
+            <div class="flex items-center space-x-3">
+                <div class="w-9 h-9 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center font-bold">
+                    <i class="fas fa-tasks text-base"></i>
+                </div>
+                <div>
+                    <h3 class="text-base font-bold text-gray-900">Todas as Tarefas</h3>
+                    <p class="text-xs text-gray-500">{{ qtd_alertas }} itens pendentes</p>
+                </div>
+            </div>
+            <button onclick="closeModalAlertas()" type="button" class="text-gray-400 hover:text-gray-600 transition p-1 cursor-pointer">
+                <i class="fas fa-times text-base"></i>
+            </button>
+        </div>
+
+        <div class="overflow-y-auto pr-1 space-y-2">
+            {% for alerta in alertas %}
+            <div class="p-3 flex items-start justify-between border border-gray-100 rounded-xl bg-gray-50 hover:bg-white transition shadow-sm">
+                <div class="flex items-start space-x-3 mt-0.5">
+                    <input type="checkbox" onclick="concluirTarefa(this)" class="peer mt-0.5 rounded border-gray-300 text-blue-600 focus:ring-blue-500 w-4 h-4 cursor-pointer">
+                    <span class="text-gray-700 text-sm peer-checked:line-through peer-checked:text-gray-400">
+                        {{ alerta.texto }}
+                    </span>
+                </div>
+                {% if alerta.urgente %}
+                <span class="bg-red-50 text-red-600 text-[10px] font-bold px-2 py-1 rounded-md shrink-0 ml-2">URGENTE</span>
+                {% endif %}
+            </div>
+            {% endfor %}
+            {% if qtd_alertas == 0 %}
+            <p class="text-center text-sm text-gray-400 py-4">Nenhuma tarefa pendente.</p>
+            {% endif %}
+        </div>
+    </div>
+</div>
+
+<!-- MODAL CUSTOS OPERACIONAIS EXPANDIDO -->
+<div id="modalFecharMes" class="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center hidden p-4">
+    <div class="bg-white rounded-2xl max-w-4xl w-full p-0 shadow-2xl relative flex overflow-hidden max-h-[90vh]">
+        
+        <!-- Lado Esquerdo: Formulário -->
+        <div class="w-full md:w-2/3 p-6 flex flex-col border-r border-gray-100 bg-white">
+            <div class="flex justify-between items-center border-b border-gray-100 pb-3 shrink-0 mb-4">
+                <div class="flex items-center space-x-3">
+                    <div class="w-9 h-9 rounded-xl bg-pink-50 text-[#E052A0] flex items-center justify-center font-bold">
+                        <i class="fas fa-calculator text-base"></i>
+                    </div>
+                    <div>
+                        <h3 class="text-base font-bold text-gray-900">Custos Operacionais</h3>
+                    </div>
+                </div>
+                <button onclick="closeFecharMesModal()" type="button" class="md:hidden text-gray-400 hover:text-gray-600 transition p-1">
+                    <i class="fas fa-times text-base"></i>
+                </button>
+            </div>
+
+            <form id="formFecharMes" onsubmit="salvarFechamentoMes(event)" class="space-y-4 overflow-y-auto pr-1 flex-1">
+                <div>
+                    <label class="block text-xs font-bold text-gray-700 uppercase tracking-wider mb-1.5">
+                        Mês de Referência <span class="text-red-500">*</span>
+                    </label>
+                    <input type="month" required id="mesReferencia"
+                        class="w-full px-3.5 py-2.5 border border-gray-200 rounded-xl text-sm focus:ring-2 focus:ring-[#E052A0] focus:border-[#E052A0] outline-none text-gray-800 transition">
+                </div>
+
+                <div class="pt-2 space-y-3">
+                    <div class="flex justify-between items-center">
+                        <label class="block text-xs font-bold text-gray-700 uppercase tracking-wider">
+                            Lista de Custos
+                        </label>
+                        <div class="flex space-x-3 text-xs font-bold">
+                            <button type="button" onclick="toggleBoxNovaCategoria(true)"
+                                class="text-gray-500 hover:text-[#E052A0] transition flex items-center space-x-1 cursor-pointer">
+                                <i class="fas fa-folder-plus text-[10px]"></i>
+                                <span>Nova Categoria</span>
+                            </button>
+                            <button type="button" onclick="adicionarLinhaCusto()"
+                                class="text-[#E052A0] hover:text-[#c9418b] transition flex items-center space-x-1 cursor-pointer">
+                                <i class="fas fa-plus text-[10px]"></i>
+                                <span>Adicionar Custo</span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <div id="boxNovaCategoria" class="hidden bg-pink-50/60 border border-pink-100 p-3 rounded-xl space-y-2 transition-all">
+                        <label class="block text-xs font-bold text-gray-700">Cadastrar Nova Categoria</label>
+                        <div class="flex space-x-2">
+                            <input type="text" id="inputNomeCategoria" placeholder="Ex: Embalagens, Anúncios, Taxas..." 
+                                class="w-full px-3 py-1.5 border border-gray-200 rounded-lg text-xs bg-white outline-none focus:ring-2 focus:ring-[#E052A0]">
+                            <button type="button" onclick="salvarNovaCategoriaInline()" 
+                                class="bg-[#E052A0] text-white text-xs px-3 py-1.5 rounded-lg font-bold hover:bg-[#c9418b] transition cursor-pointer shrink-0">
+                                Salvar
+                            </button>
+                            <button type="button" onclick="toggleBoxNovaCategoria(false)" 
+                                class="text-xs text-gray-500 hover:text-gray-700 px-2 cursor-pointer shrink-0">
+                                Cancelar
+                            </button>
+                        </div>
+                    </div>
+
+                    <div id="containerCustos" class="space-y-2.5"></div>
+                </div>
+            </form>
+            
+            <div class="flex items-center justify-end space-x-2 pt-4 border-t border-gray-100 shrink-0 mt-4">
+                <button type="button" onclick="closeFecharMesModal()"
+                    class="px-4 py-2.5 rounded-xl text-xs font-bold text-gray-600 hover:bg-gray-100 transition">
+                    Cancelar
+                </button>
+                <button type="button" onclick="document.getElementById('formFecharMes').dispatchEvent(new Event('submit'))"
+                    class="bg-[#E052A0] hover:bg-[#c9418b] text-white text-xs font-bold px-5 py-2.5 rounded-xl shadow-md transition flex items-center space-x-2 cursor-pointer">
+                    <i class="fas fa-check"></i>
+                    <span>Confirmar Fechamento</span>
+                </button>
+            </div>
+        </div>
+
+        <!-- Lado Direito: Histórico (Meses anteriores) -->
+        <div class="hidden md:flex w-1/3 bg-gray-50 flex-col border-l border-gray-100 relative">
+            <button onclick="closeFecharMesModal()" type="button" class="absolute top-4 right-4 text-gray-400 hover:text-gray-600 transition p-1">
+                <i class="fas fa-times text-base"></i>
+            </button>
+            <div class="p-6 h-full flex flex-col">
+                <h4 class="text-sm font-bold text-gray-900 mb-4 uppercase tracking-wider">Meses Anteriores</h4>
+                <div id="listaMesesSalvos" class="space-y-2 overflow-y-auto pr-2 flex-1 text-sm">
+                    <p class="text-xs text-gray-400 italic">Carregando histórico...</p>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+    <script>
+        let CATEGORIAS_CUSTOS = [
+            { value: 'energia', label: 'Energia' },
+            { value: 'agua', label: 'Água' },
+            { value: 'gas', label: 'Gás' },
+            { value: 'internet', label: 'Internet / Telefone' },
+            { value: 'mei', label: 'MEI / Impostos' },
+            { value: 'manutencao', label: 'Manutenção de Equipamentos' },
+            { value: 'aluguel', label: 'Aluguel do Espaço' },
+            { value: 'outros', label: 'Outros Custos' }
+        ];
+
+        function showToast(titulo, mensagem, tipo = 'sucesso') {
+            const toast = document.getElementById('toastNotification');
+            const toastTitle = document.getElementById('toastTitle');
+            const toastMessage = document.getElementById('toastMessage');
+            const toastIcon = document.getElementById('toastIcon');
+
+            if (!toast) return;
+            toastTitle.innerText = titulo;
+            toastMessage.innerText = mensagem;
+
+            if (tipo === 'sucesso') {
+                toastIcon.className = 'w-7 h-7 rounded-lg bg-emerald-500/20 text-emerald-400 flex items-center justify-center font-bold text-xs';
+                toastIcon.innerHTML = '<i class="fas fa-check"></i>';
+            } else {
+                toastIcon.className = 'w-7 h-7 rounded-lg bg-amber-500/20 text-amber-400 flex items-center justify-center font-bold text-xs';
+                toastIcon.innerHTML = '<i class="fas fa-exclamation"></i>';
+            }
+
+            toast.classList.remove('translate-y-20', 'opacity-0', 'pointer-events-none');
+            setTimeout(() => {
+                toast.classList.add('translate-y-20', 'opacity-0', 'pointer-events-none');
+            }, 3500);
+        }
+
+        function openModalAlertas() {
+            document.getElementById('modalAlertas').classList.remove('hidden');
+        }
+
+        function closeModalAlertas() {
+            document.getElementById('modalAlertas').classList.add('hidden');
+        }
+
+        function concluirTarefa(checkbox) {
+            if (checkbox.checked) {
+                showToast('Feito!', 'Tarefa concluída. Ela sumirá ao atualizar a página.');
+            }
+        }
+
+        function toggleMobileMenu() {
+            document.getElementById('mobileMenu').classList.toggle('hidden');
+        }
+
+        function toggleBoxNovaCategoria(exibir) {
+            const box = document.getElementById('boxNovaCategoria');
+            const input = document.getElementById('inputNomeCategoria');
+            if (exibir) {
+                box.classList.remove('hidden');
+                if (input) input.focus();
+            } else {
+                box.classList.add('hidden');
+                if (input) input.value = '';
+            }
+        }
+
+        function salvarNovaCategoriaInline() {
+            const input = document.getElementById('inputNomeCategoria');
+            const nomeNova = input ? input.value.trim() : '';
+            if (!nomeNova) return;
+            
+            const slug = 'custom_' + Date.now();
+            CATEGORIAS_CUSTOS.push({ value: slug, label: nomeNova });
+
+            document.querySelectorAll('#containerCustos .categoria-custo').forEach(select => {
+                const valorAtual = select.value;
+                select.innerHTML = CATEGORIAS_CUSTOS.map(cat => 
+                    `<option value="${cat.value}" ${cat.value === valorAtual ? 'selected' : ''}>${cat.label}</option>`
+                ).join('');
+            });
+
+            adicionarLinhaCusto(slug);
+            toggleBoxNovaCategoria(false);
+        }
+
+        document.getElementById('mesReferencia').addEventListener('change', function(e) {
+            carregarCustosMes(e.target.value);
+        });
+
+        function openFecharMesModal() {
+            const modal = document.getElementById('modalFecharMes');
+            if (modal) {
+                modal.classList.remove('hidden');
+                const mesInput = document.getElementById('mesReferencia');
+                if (mesInput && !mesInput.value) {
+                    const hoje = new Date();
+                    const ano = hoje.getFullYear();
+                    const mes = String(hoje.getMonth() + 1).padStart(2, '0');
+                    mesInput.value = `${ano}-${mes}`;
+                }
+                carregarCustosMes(mesInput.value);
+                carregarHistoricoMeses();
+            }
+        }
+        
+        function carregarHistoricoMeses() {
+            const container = document.getElementById('listaMesesSalvos');
+            fetch('/api/custos-meses')
+                .then(res => res.json())
+                .then(data => {
+                    container.innerHTML = '';
+                    if (data.sucesso && data.meses.length > 0) {
+                        data.meses.forEach(mesStr => {
+                            const mesDate = new Date(mesStr + '-01T00:00:00');
+                            const nomeMes = mesDate.toLocaleString('pt-BR', { month: 'long', year: 'numeric' });
+                            
+                            container.innerHTML += `
+                                <div onclick="document.getElementById('mesReferencia').value='${mesStr}'; carregarCustosMes('${mesStr}')" 
+                                     class="p-3 bg-white border border-gray-200 rounded-xl cursor-pointer hover:border-[#E052A0] hover:shadow-sm transition flex items-center justify-between group">
+                                    <span class="capitalize font-bold text-gray-700 group-hover:text-[#E052A0]">${nomeMes}</span>
+                                    <i class="fas fa-chevron-right text-[10px] text-gray-300 group-hover:text-[#E052A0]"></i>
+                                </div>
+                            `;
+                        });
+                    } else {
+                        container.innerHTML = '<p class="text-xs text-gray-400">Nenhum mês registrado ainda.</p>';
+                    }
+                }).catch(e => container.innerHTML = '<p class="text-xs text-red-400">Erro ao carregar histórico.</p>');
+        }
+
+        function carregarCustosMes(mes) {
+            const container = document.getElementById('containerCustos');
+            container.innerHTML = '<p class="text-xs text-gray-400 text-center py-4">Carregando dados...</p>';
+
+            fetch(`/api/custos/${mes}`)
+                .then(res => res.json())
+                .then(data => {
+                    container.innerHTML = ''; 
+                    if (data.sucesso && data.custos.length > 0) {
+                        data.custos.forEach(custo => {
+                            if (!CATEGORIAS_CUSTOS.find(c => c.value === custo.categoriaKey)) {
+                                CATEGORIAS_CUSTOS.push({ value: custo.categoriaKey, label: custo.categoriaNome });
+                            }
+                        });
+                        data.custos.forEach(custo => adicionarLinhaCusto(custo.categoriaKey, custo.valor));
+                    } else {
+                        adicionarLinhaCusto('energia');
+                        adicionarLinhaCusto('agua');
+                    }
+                }).catch(err => {
+                    container.innerHTML = '';
+                    showToast('Atenção', 'Não foi possível carregar o histórico desse mês.', 'erro');
+                });
+        }
+
+        function closeFecharMesModal() {
+            document.getElementById('modalFecharMes').classList.add('hidden');
+        }
+
+        function adicionarLinhaCusto(categoriaSelecionada = 'gas', valor = '') {
+            const container = document.getElementById('containerCustos');
+            const divLinha = document.createElement('div');
+            divLinha.className = 'flex items-center space-x-2 item-custo';
+
+            const optionsHtml = CATEGORIAS_CUSTOS.map(cat => 
+                `<option value="${cat.value}" ${cat.value === categoriaSelecionada ? 'selected' : ''}>${cat.label}</option>`
+            ).join('');
+
+            divLinha.innerHTML = `
+                <div class="w-1/2">
+                    <select class="categoria-custo w-full px-3 py-2 border border-gray-200 rounded-xl text-xs font-medium focus:ring-2 focus:ring-[#E052A0] outline-none transition">
+                        ${optionsHtml}
+                    </select>
+                </div>
+                <div class="w-1/2 relative">
+                    <span class="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 font-medium text-xs">R$</span>
+                    <input type="number" step="0.01" min="0" placeholder="0,00" value="${valor}" required
+                        class="valor-custo w-full pl-8 pr-3 py-2 border border-gray-200 rounded-xl text-xs focus:ring-2 focus:ring-[#E052A0] outline-none transition">
+                </div>
+                <button type="button" onclick="this.closest('.item-custo').remove()" class="p-2 text-gray-400 hover:text-red-500 rounded-lg transition"><i class="fas fa-trash-alt text-xs"></i></button>
+            `;
+            container.appendChild(divLinha);
+        }
+
+        function salvarFechamentoMes(event) {
+            event.preventDefault();
+            const mes = document.getElementById('mesReferencia').value;
+            let totalCustos = 0;
+            const itensCustos = [];
+
+            document.querySelectorAll('#containerCustos .item-custo').forEach(linha => {
+                const select = linha.querySelector('.categoria-custo');
+                const valor = parseFloat(linha.querySelector('.valor-custo').value) || 0;
+                itensCustos.push({
+                    categoriaKey: select.value,
+                    categoriaNome: select.options[select.selectedIndex]?.text || select.value,
+                    valor: valor
+                });
+                totalCustos += valor;
+            });
+
+            fetch('/salvar-custos', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ mes: mes, custos: itensCustos })
+            }).then(response => response.json()).then(data => {
+                if (data.sucesso) {
+                    showToast('Mês Fechado!', `Mês ${mes} registrado com R$ ${totalCustos.toFixed(2)}`);
+                    closeFecharMesModal();
+                    
+                    setTimeout(() => {
+                        window.location.reload();
+                    }, 1000);
+                } else {
+                    showToast('Atenção', 'Erro ao salvar', 'erro');
+                }
+            });
+        }
+
+        // Gráfico de Linha de Tempo (Dinâmico, Limpo e sem cifrão no eixo)
+        const mesesLinha = {{ meses_linha | tojson }};
+        const linhaReceitas = {{ linha_receitas | tojson }};
+        const linhaCustosOp = {{ linha_custos_op | tojson }};
+        const linhaCustosIngredientes = {{ linha_custos_ingredientes | tojson }};
+
+        Plotly.newPlot('graficoLinha', [
+            { 
+                x: mesesLinha, y: linhaReceitas, 
+                name: 'Receita Total', type: 'scatter', mode: 'lines', 
+                line: { color: '#10B981', width: 3, shape: 'spline' },
+                fill: 'tozeroy', fillcolor: 'rgba(16, 185, 129, 0.05)',
+                hovertemplate: '<b>%{x}</b><br>R$ %{y:.2f}<extra></extra>'
+            },
+            { 
+                x: mesesLinha, y: linhaCustosOp, 
+                name: 'Custos Operacionais', type: 'scatter', mode: 'lines', 
+                line: { color: '#F59E0B', width: 3, shape: 'spline' },
+                fill: 'tozeroy', fillcolor: 'rgba(245, 158, 11, 0.05)',
+                hovertemplate: '<b>%{x}</b><br>R$ %{y:.2f}<extra></extra>'
+            },
+            { 
+                x: mesesLinha, y: linhaCustosIngredientes, 
+                name: 'Custo Ingredientes', type: 'scatter', mode: 'lines', 
+                line: { color: '#EF4444', width: 3, shape: 'spline' },
+                fill: 'tozeroy', fillcolor: 'rgba(239, 68, 68, 0.05)',
+                hovertemplate: '<b>%{x}</b><br>R$ %{y:.2f}<extra></extra>'
+            }
+        ], {
+            margin: { t: 10, b: 30, l: 40, r: 10 },
+            legend: { orientation: 'h', y: 1.15, x: 0, font: { color: '#6B7280' } },
+            xaxis: { 
+                showgrid: false, 
+                zeroline: false,
+                tickfont: { color: '#9CA3AF' }
+            },
+            yaxis: { 
+                showgrid: true, 
+                gridcolor: '#F3F4F6', 
+                gridwidth: 1,
+                zeroline: false,
+                tickfont: { color: '#9CA3AF' }
+            },
+            plot_bgcolor: 'transparent',
+            paper_bgcolor: 'transparent',
+            hovermode: 'x unified'
+        }, { responsive: true, displayModeBar: false });
+
+
+
+        // Gráfico Doughnut: Receitas Mais Vendidas
+        const catLabels = {{ cat_labels | tojson }};
+        const catValues = {{ cat_values | tojson }};
+        const totalVendas = catValues.reduce((a, b) => a + b, 0);
+        
+        const chartColors = ['#E052A0', '#F472B6', '#FBCFE8', '#DDD6FE', '#C7D2FE', '#93C5FD', '#6EE7B7'];
+
+        Plotly.newPlot('graficoDoughnut', [{
+            values: catValues,
+            labels: catLabels,
+            type: 'pie',
+            hole: 0.65,
+            marker: { colors: chartColors },
+            textinfo: 'percent',
+            textfont: { color: '#374151', size: 10 }
+        }], {
+            margin: { t: 10, b: 10, l: 10, r: 10 },
+            showlegend: false,
+            annotations: [{
+                font: { size: 11, weight: 'bold', color: '#6B7280' },
+                showarrow: false,
+                text: 'FATURAMENTO<br><span style="font-size:13px; color:#111827; font-weight:bold;">R$ ' + totalVendas.toFixed(2).replace('.', ',') + '</span>',
+                x: 0.5,
+                y: 0.5
+            }]
+        }, { responsive: true, displayModeBar: false });
+
+        const legendContainer = document.getElementById('doughnut-legend');
+        legendContainer.innerHTML = '';
+        catLabels.forEach((label, idx) => {
+            if(totalVendas > 0) {
+                const cor = chartColors[idx % chartColors.length];
+                legendContainer.innerHTML += `<div class="flex items-center space-x-2"><span class="w-3 h-3 rounded-full shrink-0" style="background-color: ${cor}"></span><span class="text-gray-600 font-medium truncate" title="${label}">${label}</span></div>`;
+            }
+        });
+
+        // Gráfico Barras Horizontais (Margem de Lucro)
+        const dadosMargem = {
+            nomes: {{ nomes_receitas | tojson }},
+            custo_pct: {{ custo_pcts | tojson }},
+            margem_pct_v: {{ margem_pcts | tojson }},
+            precos: {{ precos_venda | tojson }}
+        };
+
+        const alturaMargem = Math.max(280, 38 * dadosMargem.nomes.length);
+        const formatNames = dadosMargem.nomes.map(n => n.length > 20 ? n.substring(0, 17) + '...' : n);
+
+        if (dadosMargem.nomes.length > 0) {
+            Plotly.newPlot('chart-margem', [
+                {
+                    y: formatNames, x: dadosMargem.custo_pct, name: 'Custo de Insumos (CMPM)',
+                    type: 'bar', orientation: 'h', marker: { color: '#E5484D' },
+                    text: dadosMargem.custo_pct.map(v => v.toFixed(0) + '%'), textposition: 'inside', textangle: 0, textfont: { color: 'white', size: 10 }, constraintext: 'none',
+                    hovertemplate: '<extra></extra>'
+                },
+                {
+                    y: formatNames, x: dadosMargem.margem_pct_v, name: 'Margem de Lucro Bruta',
+                    type: 'bar', orientation: 'h', marker: { color: '#1F9D6E' },
+                    text: dadosMargem.margem_pct_v.map(v => v.toFixed(0) + '%'), textposition: 'inside', textangle: 0, textfont: { color: 'white', size: 10 }, constraintext: 'none',
+                    hovertemplate: '<extra></extra>'
+                }
+            ], {
+                barmode: 'stack',
+                height: alturaMargem,
+                margin: { l: 150, r: 70, t: 10, b: 35 },
+                yaxis: {
+                    type: 'category',
+                    automargin: true,
+                    ticklabelposition: 'outside',
+                    ticks: 'outside',
+                    ticklen: 0,
+                    tickcolor: 'black',
+                    tickfont: { color: '#374151', size: 12 }
+                },
+                xaxis: { title: '% do Preço de Venda', ticksuffix: '%', range: [0, 100] },
+                legend: { orientation: 'h', y: 1.15, x: 0, font: { size: 11 } },
+                font: { family: 'Inter, sans-serif' },
+                plot_bgcolor: 'white', paper_bgcolor: 'white',
+                annotations: formatNames.map((n, i) => ({
+                    x: 103, y: n, text: 'R$ ' + dadosMargem.precos[i].toFixed(2), showarrow: false, xanchor: 'left',
+                    font: { size: 10, color: '#6B7280' }
+                }))
+            }, { displayModeBar: false, responsive: true });
+
+            document.getElementById('legenda-margem').innerHTML =
+                `🔻 Menor margem: <b>${dadosMargem.nomes[0]}</b> (${dadosMargem.margem_pct_v[0].toFixed(0)}%) &nbsp;·&nbsp; ` +
+                `🔺 Maior margem: <b>${dadosMargem.nomes[dadosMargem.nomes.length - 1]}</b> ` +
+                `(${dadosMargem.margem_pct_v[dadosMargem.margem_pct_v.length - 1].toFixed(0)}%)`;
+        } else {
+            document.getElementById('chart-margem').innerHTML = '<p class="text-xs text-gray-400 text-center py-6">Nenhuma receita com ingredientes vinculados ainda.</p>';
+        }
+    </script>
+</body>
+</html>

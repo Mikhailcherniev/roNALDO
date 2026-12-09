@@ -1,0 +1,327 @@
+<style>
+  #gc-voice-tools {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 10px;
+    padding: 6px 16px;
+  }
+
+  #gc-panel .gc-voice-button {
+    min-height: 36px;
+    padding: 6px 12px;
+    border: 1px solid #d9b5ca;
+    border-radius: 999px;
+    background: #fff;
+    color: #782750;
+    font: inherit;
+    font-size: 14px;
+    cursor: pointer;
+  }
+
+  #gc-panel .gc-voice-button:hover {
+    background: #fff3fa;
+  }
+
+  #gc-panel .gc-voice-button[aria-pressed="true"] {
+    background: #782750;
+    color: #fff;
+  }
+
+  #gc-panel .gc-voice-button:focus-visible {
+    outline: 3px solid #b32872;
+    outline-offset: 2px;
+  }
+
+  #gc-panel .gc-voice-button:disabled {
+    opacity: 0.65;
+    cursor: default;
+  }
+
+  #gc-panel .gc-read-answer {
+    display: block;
+    margin-top: 8px;
+  }
+
+  #gc-voice-status {
+    margin: 0;
+    color: #4b4350;
+    font-size: 13px;
+    line-height: 1.4;
+  }
+</style>
+
+<script>
+(() => {
+  const panel = document.getElementById("gc-panel");
+  if (!panel || panel.querySelector("#gc-voice-tools")) return;
+
+  const log = panel.querySelector("#gc-log");
+  const form = panel.querySelector("form");
+  const input = form?.querySelector("input");
+  if (!log || !form || !input) return;
+
+  const Recognition =
+    window.SpeechRecognition || window.webkitSpeechRecognition;
+
+  const canRead =
+    "speechSynthesis" in window &&
+    "SpeechSynthesisUtterance" in window;
+
+  const tools = document.createElement("div");
+  tools.id = "gc-voice-tools";
+
+  const mic = document.createElement("button");
+  mic.type = "button";
+  mic.className = "gc-voice-button";
+  mic.textContent = "Ditar pergunta";
+  mic.setAttribute("aria-pressed", "false");
+
+  const status = document.createElement("p");
+  status.id = "gc-voice-status";
+  status.setAttribute("role", "status");
+  mic.setAttribute("aria-describedby", status.id);
+
+  tools.append(mic, status);
+  form.before(tools);
+
+  let recognition = null;
+  let reading = null;
+
+  function stopReading() {
+    if (!reading) return;
+
+    const previous = reading;
+    reading = null;
+    previous.button.textContent = "Ouvir resposta";
+    previous.button.setAttribute("aria-pressed", "false");
+    window.speechSynthesis.cancel();
+  }
+
+  function resetMic() {
+    mic.textContent = "Ditar pergunta";
+    mic.setAttribute("aria-pressed", "false");
+    input.readOnly = false;
+  }
+
+  function cancelDictation() {
+    if (!recognition) return;
+
+    const previous = recognition;
+    recognition = null;
+    previous.abort();
+    resetMic();
+  }
+
+  function startDictation() {
+    stopReading();
+
+    const session = new Recognition();
+    recognition = session;
+    session.lang = "pt-BR";
+    session.continuous = false;
+    session.interimResults = false;
+
+    let receivedText = false;
+    let errorMessage = "";
+
+    // Preserva o rascunho e insere a fala na posição do cursor.
+    const draft = input.value;
+    const start = input.selectionStart ?? draft.length;
+    const end = input.selectionEnd ?? start;
+
+    input.readOnly = true;
+    mic.textContent = "Parar ditado";
+    mic.setAttribute("aria-pressed", "true");
+    status.textContent = "Aguardando o microfone…";
+
+    session.onstart = () => {
+      if (recognition === session) {
+        status.textContent = "Microfone ligado. Pode falar.";
+      }
+    };
+
+    session.onresult = (event) => {
+      if (recognition !== session) return;
+
+      const transcript = Array.from(event.results)
+        .filter(result => result.isFinal)
+        .map(result => result[0].transcript.trim())
+        .filter(Boolean)
+        .join(" ");
+
+      if (!transcript) return;
+
+      const before = draft.slice(0, start);
+      const after = draft.slice(end);
+      const leftSpace = before && !/\s$/.test(before) ? " " : "";
+      const rightSpace = after && !/^[\s,.!?]/.test(after) ? " " : "";
+      const insertion = leftSpace + transcript + rightSpace;
+
+      // Respeita o limite do chat sem apagar o restante do rascunho.
+      const available = input.maxLength >= 0
+        ? Math.max(0, input.maxLength - before.length - after.length)
+        : insertion.length;
+
+      const added = insertion.slice(0, available);
+      input.value = before + added + after;
+      input.setSelectionRange(start + added.length, start + added.length);
+      receivedText = Boolean(added);
+
+      if (added.length < insertion.length) {
+        errorMessage = "Limite de caracteres atingido. Revise antes de enviar.";
+      }
+    };
+
+    session.onerror = (event) => {
+      if (recognition !== session) return;
+
+      const errors = {
+        "not-allowed": "O navegador bloqueou o microfone. Confira a permissão do site.",
+        "service-not-allowed": "O serviço de ditado está bloqueado neste navegador.",
+        "audio-capture": "Nenhum microfone disponível. Confira o dispositivo conectado.",
+        "no-speech": "Não ouvi sua voz. Clique em Ditar pergunta para tentar novamente.",
+        "network": "O serviço de ditado não respondeu. Você pode continuar digitando.",
+        "aborted": "Ditado interrompido."
+      };
+
+      errorMessage = errors[event.error] || "Não foi possível concluir o ditado.";
+      status.textContent = errorMessage;
+    };
+
+    session.onend = () => {
+      if (recognition !== session) return;
+
+      recognition = null;
+      resetMic();
+      status.textContent = errorMessage || (
+        receivedText
+          ? "Pergunta transcrita. Revise e clique em Enviar."
+          : "Ditado encerrado."
+      );
+
+      if (panel.open) input.focus();
+    };
+
+    try {
+      session.start();
+    } catch {
+      recognition = null;
+      resetMic();
+      status.textContent = "O microfone não iniciou. Tente novamente ou digite a pergunta.";
+    }
+  }
+
+  if (Recognition) {
+    mic.addEventListener("click", () => {
+      if (recognition) {
+        recognition.stop();
+        status.textContent = "Finalizando o ditado…";
+      } else {
+        startDictation();
+      }
+    });
+  } else {
+    mic.disabled = true;
+    status.textContent = "Ditado indisponível neste navegador.";
+  }
+
+  function addReadButton(bubble) {
+    if (!canRead || !(bubble instanceof HTMLElement)) return;
+
+    // O Glace identifica os balões definitivos do assistente com aria-label="Glace".
+    // Isso evita ler a pergunta do usuário ou o aviso "Preparando sua resposta…".
+    if (!bubble.matches('article[aria-label="Glace"]')) return;
+    if (bubble.querySelector(".gc-read-answer")) return;
+
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "gc-voice-button gc-read-answer";
+    button.textContent = "Ouvir resposta";
+    button.setAttribute("aria-pressed", "false");
+
+    button.addEventListener("click", () => {
+      if (reading?.button === button) {
+        stopReading();
+        status.textContent = "Leitura interrompida.";
+        return;
+      }
+
+      cancelDictation();
+      stopReading();
+
+      // Inclui os nomes dos atalhos para que também possam ser ouvidos.
+      const copy = bubble.cloneNode(true);
+      copy.querySelector(".gc-read-answer")?.remove();
+
+      const options = copy.querySelector(".gc-options");
+      let optionsText = "";
+
+      if (options) {
+        const labels = Array.from(options.children)
+          .map(element => element.textContent.trim())
+          .filter(Boolean);
+
+        if (labels.length) optionsText = " Opções: " + labels.join(", ") + ".";
+        options.remove();
+      }
+
+      const text = copy.textContent.trim() + optionsText;
+      if (!text.trim()) return;
+
+      const speech = new SpeechSynthesisUtterance(text);
+      speech.lang = "pt-BR";
+
+      const voices = window.speechSynthesis.getVoices();
+      const voice =
+        voices.find(item => /^pt[-_]BR$/i.test(item.lang)) ||
+        voices.find(item => /^pt\b/i.test(item.lang));
+
+      if (voice) speech.voice = voice;
+
+      reading = { button, speech };
+      button.textContent = "Parar leitura";
+      button.setAttribute("aria-pressed", "true");
+      status.textContent = "Lendo a resposta.";
+
+      function finish(notice) {
+        if (reading?.speech !== speech) return;
+        reading = null;
+        button.textContent = "Ouvir resposta";
+        button.setAttribute("aria-pressed", "false");
+        status.textContent = notice;
+      }
+
+      speech.onend = () => finish("Leitura concluída.");
+      speech.onerror = () => finish("Não foi possível reproduzir a voz.");
+      window.speechSynthesis.speak(speech);
+    });
+
+    bubble.append(button);
+  }
+
+  log.querySelectorAll("article").forEach(addReadButton);
+
+  const observer = new MutationObserver((changes) => {
+    if (reading && !log.contains(reading.button)) stopReading();
+
+    for (const change of changes) {
+      for (const node of change.addedNodes) addReadButton(node);
+    }
+  });
+
+  observer.observe(log, { childList: true });
+
+  // Evita que um resultado atrasado do microfone reapareça após o envio.
+  form.addEventListener("submit", cancelDictation, true);
+
+  function stopVoice() {
+    cancelDictation();
+    stopReading();
+    status.textContent = Recognition ? "" : "Ditado indisponível neste navegador.";
+  }
+
+  panel.addEventListener("close", stopVoice);
+  window.addEventListener("pagehide", stopVoice);
+})();
+</script>

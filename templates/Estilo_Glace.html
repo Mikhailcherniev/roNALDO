@@ -1,0 +1,150 @@
+<style>
+  #gc-panel header strong {
+    text-transform: none;
+    letter-spacing: 0.06em;
+  }
+
+  #gc-panel form {
+    align-items: center;
+  }
+
+  #gc-panel form input {
+    width: 0;
+    min-width: 0;
+    flex: 1;
+  }
+
+  /* Botão circular de microfone */
+  #gc-panel form .gc-microphone {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 42px;
+    width: 42px;
+    height: 42px;
+    min-height: 42px;
+    padding: 0;
+    border: 1px solid #e4bfd3;
+    border-radius: 50%;
+    background: #fff3fa;
+    color: #852558;
+
+    /* O texto continua disponível para leitores de tela. */
+    font-size: 0;
+    cursor: pointer;
+  }
+
+  #gc-panel form .gc-microphone::before {
+    content: "\f130";
+    font-family: "Font Awesome 6 Free";
+    font-weight: 900;
+    font-size: 18px;
+    line-height: 1;
+  }
+
+  #gc-panel form .gc-microphone:hover {
+    border-color: #e052a0;
+    background: #fce1ef;
+  }
+
+  #gc-panel form .gc-microphone[aria-pressed="true"] {
+    border-color: #852558;
+    background: #852558;
+    color: white;
+  }
+
+  /* Ao gravar, mostra o símbolo de parar. */
+  #gc-panel form .gc-microphone[aria-pressed="true"]::before {
+    content: "\f04d";
+  }
+
+  #gc-panel form .gc-microphone:focus-visible {
+    outline: 3px solid #e052a0;
+    outline-offset: 3px;
+  }
+
+  #gc-panel form .gc-microphone:disabled {
+    opacity: 0.5;
+    cursor: default;
+  }
+
+  /* Exibe o espaço de status apenas quando houver uma mensagem. */
+  #gc-voice-tools {
+    padding: 0;
+  }
+
+  #gc-voice-status:empty {
+    display: none;
+  }
+
+  #gc-voice-status:not(:empty) {
+    padding: 6px 16px;
+  }
+</style>
+
+<script>
+(() => {
+  function applyGlaceStyle() {
+    const panel = document.getElementById("gc-panel");
+    const launcher = document.getElementById("gc-open");
+
+    if (!panel || !launcher) return;
+    if (panel.dataset.glaceStyle === "ready") return;
+
+    panel.dataset.glaceStyle = "ready";
+
+    const chatIcon = document.createElement("i");
+    chatIcon.className = "fas fa-comment";
+    chatIcon.setAttribute("aria-hidden", "true");
+
+    launcher.replaceChildren(
+      chatIcon,
+      document.createTextNode("Glace AI")
+    );
+
+    const brand = panel.querySelector("header strong");
+    const subtitle = panel.querySelector("#gc-title");
+
+    if (brand) brand.textContent = "Glace AI";
+    if (subtitle) subtitle.textContent = "Assistente de Confeitaria";
+
+    const form = panel.querySelector("form");
+    const input = form?.querySelector("input");
+    const mic = panel.querySelector("#gc-voice-tools > button");
+
+    if (!form || !input || !mic) return;
+
+    mic.classList.add("gc-microphone");
+    input.after(mic);
+
+    function updateMicLabel() {
+      const recording = mic.getAttribute("aria-pressed") === "true";
+
+      const label = mic.disabled
+        ? "Ditado indisponível neste navegador"
+        : recording
+          ? "Parar ditado"
+          : "Ditar pergunta";
+
+      mic.setAttribute("aria-label", label);
+      mic.title = label;
+    }
+
+    updateMicLabel();
+
+    const observer = new MutationObserver(updateMicLabel);
+    observer.observe(mic, {
+      attributes: true,
+      attributeFilter: ["aria-pressed", "disabled"]
+    });
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", applyGlaceStyle, {
+      once: true
+    });
+  } else {
+    applyGlaceStyle();
+  }
+})();
+</script>
